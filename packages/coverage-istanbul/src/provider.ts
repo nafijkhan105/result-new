@@ -5,6 +5,8 @@ import type { CoverageProvider, ReportContext, ResolvedCoverageOptions, Vite, Vi
 import { existsSync, promises as fs } from 'node:fs'
 // @ts-expect-error missing types
 import { defaults as istanbulDefaults } from '@istanbuljs/schema'
+import { addMapping, GenMapping, toEncodedMap } from '@jridgewell/gen-mapping'
+import { eachMapping, TraceMap } from '@jridgewell/trace-mapping'
 import createDebug from 'debug'
 import libCoverage from 'istanbul-lib-coverage'
 import { createInstrumenter } from 'istanbul-lib-instrument'
@@ -77,6 +79,25 @@ export class IstanbulCoverageProvider extends BaseCoverageProvider<ResolvedCover
       id,
       sourceMap as any,
     )
+
+    const transformMap = new GenMapping(sourceMap)
+
+    eachMapping(new TraceMap(sourceMap), (mapping) => {
+      addMapping(transformMap, {
+        generated: { line: mapping.generatedLine, column: mapping.generatedColumn },
+        original: { line: mapping.generatedLine, column: mapping.generatedColumn },
+        content: sourceCode,
+        name: mapping.name || '',
+        source: mapping.source || '',
+      })
+    })
+
+    this.instrumenter.instrumentSync(
+      sourceCode,
+      id,
+      toEncodedMap(transformMap) as any,
+    )
+
     const map = this.instrumenter.lastSourceMap() as any
     this.transformedModuleIds.add(id)
 
